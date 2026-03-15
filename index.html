@@ -1,0 +1,148 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sportsbook Simulator V4</title>
+<style>
+body{margin:0;font-family:Arial;background:#0a0a12;color:#fff}
+header{background:#111123;padding:12px;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:18px;margin:0}
+.container{display:flex;height:calc(100vh - 50px)}
+.matches{flex:3;overflow:auto;padding:10px}
+.betslip{flex:1;background:#151525;padding:10px;border-left:1px solid #333;overflow:auto}
+.card{background:#1b1b2c;padding:10px;border-radius:6px;margin-bottom:10px}
+button{background:#6a00ff;border:none;color:#fff;padding:6px 8px;border-radius:4px;margin:3px;font-size:12px}
+button:hover{opacity:.85}
+input,select{width:100%;padding:6px;margin-top:5px}
+.small{font-size:11px;color:#aaa}
+.live{color:#00ffa6;font-size:11px}
+.tabbar{position:fixed;bottom:0;width:100%;background:#12121c;display:flex;justify-content:space-around;padding:8px}
+.tabbar button{flex:1;background:none;border:none;color:#fff}
+.hidden{display:none}
+.login{display:flex;flex-direction:column;gap:10px;max-width:300px;margin:80px auto}
+</style>
+</head>
+<body><div id="loginScreen" class="login">
+<h2>Sportsbook Login</h2>
+<input id="username" placeholder="Username">
+<button onclick="login()">Login / Register</button>
+</div><div id="app" class="hidden">
+<header>
+<h1>⚽ Sportsbook V4</h1>
+<div>
+<span id="userLabel"></span> | Balance: <span id="balance"></span>
+</div>
+</header><div class="container"><div class="matches">
+<select id="leagueFilter" onchange="renderMatches()">
+<option value="all">All Leagues</option>
+<option value="La Liga">La Liga</option>
+<option value="Premier League">Premier League</option>
+<option value="Bundesliga">Bundesliga</option>
+<option value="Serie A">Serie A</option>
+</select>
+<div id="matches"></div>
+</div><div class="betslip">
+<h3>Bet Builder / Bet Slip</h3>
+<div id="selections"></div>
+<label>Stake</label>
+<input id="stake" type="number" value="10">
+<p id="potential"></p>
+<button onclick="placeBet()">Place Bet</button><h3>Open Bets</h3>
+<div id="openBets"></div><h3>Wallet</h3>
+<button onclick="deposit(100)">Deposit 100</button>
+<button onclick="withdraw(50)">Withdraw 50</button><h3>Analytics</h3>
+<div id="analytics"></div>
+</div></div><div class="tabbar">
+<button onclick="showTab('matches')">Matches</button>
+<button onclick="showTab('bets')">Bets</button>
+<button onclick="showTab('admin')">Admin</button>
+</div><div id="adminPanel" class="hidden" style="padding:15px">
+<h2>Professional Bookmaker Control Panel</h2>
+<button onclick="resetUsers()">Reset Users</button>
+<button onclick="resetBets()">Reset Bets</button>
+<button onclick="settleBets()">Auto Settle All Bets</button>
+<div id="adminAnalytics"></div>
+</div><script>
+let currentUser=null
+let users=JSON.parse(localStorage.getItem('users')||'{}')
+
+function login(){
+const name=document.getElementById('username').value
+if(!name)return
+if(!users[name]) users[name]={balance:1000,bets:[]}
+localStorage.setItem('users',JSON.stringify(users))
+currentUser=name
+document.getElementById('loginScreen').classList.add('hidden')
+document.getElementById('app').classList.remove('hidden')
+initApp()
+}
+
+// Generate 100+ matches dynamically
+let leagues=['La Liga','Premier League','Bundesliga','Serie A']
+let matches=[]
+for(let i=1;i<=100;i++){
+let league=leagues[Math.floor(Math.random()*leagues.length)]
+matches.push({id:i,league,home:'Team '+i,away:'Team '+(i+101),score:'0-0',odds:{home:1+Math.random()*2,draw:2+Math.random(),away:2+Math.random()*3}})
+}
+
+let selections=[]
+
+function initApp(){renderMatches(); renderSelections(); renderBalance(); renderOpenBets(); renderAnalytics();}
+
+function renderMatches(){
+const filter=document.getElementById('leagueFilter').value
+const el=document.getElementById('matches'); el.innerHTML=''
+matches.filter(m=>filter==='all'||m.league===filter).forEach(m=>{
+const c=document.createElement('div'); c.className='card';
+c.innerHTML=`<div class='live'>LIVE</div><strong>${m.league}</strong><h4>${m.home} vs ${m.away}</h4><div class='small'>Score ${m.score}</div>
+<button onclick="addSel(${m.id},'HOME',${m.odds.home.toFixed(2)})">${m.home} ${m.odds.home.toFixed(2)}</button>
+<button onclick="addSel(${m.id},'DRAW',${m.odds.draw.toFixed(2)})">Draw ${m.odds.draw.toFixed(2)}</button>
+<button onclick="addSel(${m.id},'AWAY',${m.odds.away.toFixed(2)})">${m.away} ${m.odds.away.toFixed(2)}</button>`
+el.appendChild(c)})
+}
+
+function addSel(id,type,odd){selections.push({id,type,odd}); renderSelections();}
+function renderSelections(){
+const el=document.getElementById('selections'); el.innerHTML=''; let total=1;
+selections.forEach((s,i)=>{const m=matches.find(x=>x.id===s.id); total*=s.odd;
+const d=document.createElement('div'); d.innerHTML=`${m.home} vs ${m.away}<br>${s.type} (${s.odd}) <button onclick="removeSel(${i})">x</button>`; el.appendChild(d);});
+document.getElementById('potential').innerText='Potential Win: '+(total*document.getElementById('stake').value).toFixed(2)}
+function removeSel(i){selections.splice(i,1); renderSelections();}
+
+function placeBet(){
+const stake=parseFloat(document.getElementById('stake').value); let total=1; selections.forEach(s=>total*=s.odd);
+if(users[currentUser].balance<stake){alert('Insufficient balance'); return}
+users[currentUser].balance-=stake
+users[currentUser].bets.push({selections:[...selections],stake,total,potential:stake*total,status:'open'})
+localStorage.setItem('users',JSON.stringify(users)); selections=[]; renderSelections(); renderBalance(); renderOpenBets(); renderAnalytics();
+}
+
+function renderBalance(){document.getElementById('balance').innerText=users[currentUser].balance.toFixed(2); document.getElementById('userLabel').innerText=currentUser}
+
+function renderOpenBets(){const el=document.getElementById('openBets'); el.innerHTML='';
+users[currentUser].bets.forEach((b,i)=>{
+const d=document.createElement('div'); d.className='card';
+const cashout=(b.potential*0.6).toFixed(2);
+d.innerHTML=`Stake ${b.stake}<br>Potential ${b.potential.toFixed(2)}<br><button onclick="cashout(${i},${cashout})">Cashout ${cashout}</button>`; el.appendChild(d);});}
+function cashout(i,value){users[currentUser].balance+=parseFloat(value); users[currentUser].bets.splice(i,1); localStorage.setItem('users',JSON.stringify(users)); renderBalance(); renderOpenBets(); renderAnalytics();}
+
+function deposit(amount){users[currentUser].balance+=amount; localStorage.setItem('users',JSON.stringify(users)); renderBalance();}
+function withdraw(amount){if(users[currentUser].balance>=amount){users[currentUser].balance-=amount; localStorage.setItem('users',JSON.stringify(users)); renderBalance();}}
+
+function renderAnalytics(){
+const el=document.getElementById('analytics'); el.innerHTML=''; let totalBets=users[currentUser].bets.length;
+let totalStake=users[currentUser].bets.reduce((a,b)=>a+b.stake,0); let totalPotential=users[currentUser].bets.reduce((a,b)=>a+b.potential,0);
+el.innerHTML=`Total Bets: ${totalBets}<br>Total Stake: ${totalStake}<br>Total Potential Win: ${totalPotential.toFixed(2)}`;
+}
+
+function simulateLive(){matches.forEach(m=>{if(Math.random()<0.3){let h=Math.floor(Math.random()*5); let a=Math.floor(Math.random()*5); m.score=`${h}-${a}`; m.odds.home=(1+Math.random()*3); m.odds.draw=(2+Math.random()*3); m.odds.away=(2+Math.random()*4);}}); renderMatches()}
+setInterval(simulateLive,4000)
+
+function settleBets(){users[currentUser].bets.forEach(b=>{let win=Math.random()<0.5;b.status='settled'; if(win) users[currentUser].balance+=b.potential});
+users[currentUser].bets=[]; localStorage.setItem('users',JSON.stringify(users)); renderBalance(); renderOpenBets(); renderAnalytics();}
+
+function showTab(tab){document.getElementById('adminPanel').classList.toggle(tab==='admin')}
+function resetUsers(){localStorage.removeItem('users'); location.reload();} function resetBets(){users[currentUser].bets=[]; localStorage.setItem('users',JSON.stringify(users)); renderOpenBets(); renderAnalytics();}
+
+</script></body>
+</html>
